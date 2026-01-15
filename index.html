@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Menabung Digital</title>
+
+<meta name="theme-color" content="#16a34a">
+
+<style>
+body{
+    margin:0;
+    min-height:100vh;
+    background:linear-gradient(135deg,#22c55e,#3b82f6);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-family:Arial, Helvetica, sans-serif;
+}
+.container{
+    background:#fff;
+    width:100%;
+    max-width:420px;
+    border-radius:16px;
+    padding:20px;
+    box-shadow:0 10px 25px rgba(0,0,0,.2);
+}
+.hidden{display:none;}
+input,button{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    border-radius:8px;
+    border:1px solid #ccc;
+    font-size:14px;
+}
+button{
+    background:#2563eb;
+    color:#fff;
+    border:none;
+    cursor:pointer;
+}
+button:hover{opacity:.9}
+.balance{
+    background:#16a34a;
+    color:#fff;
+    padding:15px;
+    border-radius:12px;
+    text-align:center;
+    margin-bottom:10px;
+}
+ul{padding:0;margin:0}
+li{
+    background:#f3f4f6;
+    padding:10px;
+    border-radius:8px;
+    margin-top:8px;
+    display:flex;
+    gap:8px;
+    align-items:center;
+}
+li img{
+    width:45px;
+    height:45px;
+    object-fit:cover;
+    border-radius:6px;
+}
+.small{font-size:12px;color:#555;}
+.preview img{max-width:100%;border-radius:10px;margin-top:8px;}
+.rekap{
+    background:#f1f5f9;
+    border-radius:10px;
+    padding:10px;
+    margin-top:10px;
+    font-size:14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div id="loginBox">
+    <h2>🔐 Login</h2>
+    <input id="user" placeholder="Username">
+    <input id="pass" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+    <h2 style="text-align:center">💰 Menabung Digital (Keluarga)</h2>
+
+    <div class="balance">
+        <div>Total Tabungan Keluarga</div>
+        <h3 id="total">Rp 0</h3>
+    </div>
+
+    <input id="member" placeholder="Nama Kamu">
+    <input type="number" id="amount" placeholder="Jumlah (Rp)">
+
+    <input 
+        type="file"
+        id="photo"
+        accept="image/*"
+        capture="environment"
+        onchange="previewFoto()"
+    >
+
+    <div class="preview hidden" id="previewBox">
+        <img id="previewImg">
+    </div>
+
+    <button onclick="add()">Tambah Tabungan</button>
+
+    <div class="rekap" id="rekapBox"></div>
+
+    <ul id="list"></ul>
+
+    <button onclick="sendWA()">📤 Kirim ke WhatsApp</button>
+    <button onclick="logout()" style="background:#ef4444">Logout</button>
+</div>
+
+</div>
+
+<script>
+// ===== AUTH =====
+let users = JSON.parse(localStorage.getItem("users")) || {};
+let currentUser = localStorage.getItem("currentUser");
+
+if(currentUser) showApp();
+
+function login(){
+    const u=user.value.trim();
+    const p=pass.value;
+
+    if(!u || !p){
+        alert("Username & password wajib diisi");
+        return;
+    }
+
+    if(!users[u]) users[u]={password:p,savings:[]};
+
+    if(users[u].password===p){
+        localStorage.setItem("currentUser",u);
+        localStorage.setItem("users",JSON.stringify(users));
+        showApp();
+    }else alert("Password salah");
+}
+
+function logout(){
+    localStorage.removeItem("currentUser");
+    location.reload();
+}
+
+function showApp(){
+    loginBox.classList.add("hidden");
+    app.classList.remove("hidden");
+    load();
+}
+
+// ===== PREVIEW FOTO =====
+function previewFoto(){
+    const file=photo.files[0];
+    if(!file) return;
+
+    const reader=new FileReader();
+    reader.onload=()=>{
+        previewImg.src=reader.result;
+        previewBox.classList.remove("hidden");
+    };
+    reader.readAsDataURL(file);
+}
+
+// ===== HITUNG REKAP =====
+function hitungRekap(){
+    let perOrang = {};
+    let total = 0;
+
+    users[currentUser].savings.forEach(s=>{
+        total += s.amount;
+        if(!perOrang[s.member]) perOrang[s.member]=0;
+        perOrang[s.member] += s.amount;
+    });
+
+    return {perOrang, total};
+}
+
+// ===== LOAD DATA =====
+function load(){
+    list.innerHTML="";
+    const hasil = hitungRekap();
+
+    users[currentUser].savings.forEach((s,i)=>{
+        const li=document.createElement("li");
+        li.innerHTML=`
+            ${s.photo ? `<img src="${s.photo}">` : ``}
+            <div style="flex:1">
+                <b>${s.member}</b><br>
+                Rp ${s.amount.toLocaleString("id-ID")} <br>
+                <span class="small">📅 ${s.date} • 👤 ${s.by}</span>
+            </div>
+            <button onclick="del(${i})">✖</button>
+        `;
+        list.appendChild(li);
+    });
+
+    total.innerText="Rp "+hasil.total.toLocaleString("id-ID");
+
+    let html="<b>Rekap Per Orang:</b><br>";
+    for(let n in hasil.perOrang){
+        html+=`• ${n}: Rp ${hasil.perOrang[n].toLocaleString("id-ID")}<br>`;
+    }
+    rekapBox.innerHTML=html;
+}
+
+// ===== TAMBAH TABUNGAN =====
+function add(){
+    if(!member.value || !amount.value || amount.value<=0){
+        alert("Nama & jumlah wajib diisi");
+        return;
+    }
+
+    const simpan=(foto=null)=>{
+        users[currentUser].savings.push({
+            member:member.value,
+            amount:Number(amount.value),
+            photo:foto,
+            date:new Date().toLocaleDateString("id-ID"),
+            by: currentUser
+        });
+
+        localStorage.setItem("users",JSON.stringify(users));
+
+        member.value="";
+        amount.value="";
+        photo.value="";
+        previewBox.classList.add("hidden");
+        load();
+    };
+
+    const file=photo.files[0];
+    if(file){
+        const reader=new FileReader();
+        reader.onload=()=>simpan(reader.result);
+        reader.readAsDataURL(file);
+    }else simpan();
+}
+
+function del(i){
+    users[currentUser].savings.splice(i,1);
+    localStorage.setItem("users",JSON.stringify(users));
+    load();
+}
+
+// ===== WHATSAPP =====
+function sendWA(){
+    if(users[currentUser].savings.length===0){
+        alert("Belum ada tabungan");
+        return;
+    }
+
+    const hasil=hitungRekap();
+    let msg="📊 Laporan Tabungan Keluarga\n\n";
+
+    for(let n in hasil.perOrang){
+        msg+=`• ${n}: Rp ${hasil.perOrang[n].toLocaleString("id-ID")}\n`;
+    }
+
+    msg+=`\nTotal: Rp ${hasil.total.toLocaleString("id-ID")}`;
+    window.location.href=`https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+</script>
+
+</body>
+</html>
